@@ -1,0 +1,75 @@
+# invoice-agent
+
+**Agentic invoice verification with human approval, running fully on a local open-weight model.**
+
+> **Status: work in progress.** The architecture is designed and the model choice was measured;
+> the code is being built stage by stage. The roadmap below shows what is done.
+
+A supplier invoice arrives as a PDF. The system extracts its data, matches it against the
+purchase order and goods receipts, and sends only real discrepancies to an AI agent. The agent
+investigates with read-only tools and must back every claim with evidence that code checks
+again. Code, not the model, proposes pay, hold or clarify, and a human approves every action.
+
+All data is synthetic. Payments and emails are simulated.
+
+## Design principles
+
+1. **The model reads and searches. Code calculates and decides. A human approves.**
+2. The agent runs only when there is a discrepancy to investigate.
+3. Every agent claim cites evidence (a record ID or an exact contract quote) that code verifies.
+4. The agent has no tool that can change anything.
+5. When something is uncertain, it goes to a human. The system does not guess.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A[Invoice PDF] --> S[Hidden text check<br/>code]
+    S --> B[Data extraction<br/>vision LLM + structured output]
+    B --> V{Values appear in the PDF?<br/>Totals add up?<br/>code}
+    V -->|no| N[Manual review]
+    V -->|yes| C[Three-way match with PO,<br/>receipts, supplier, history<br/>code]
+    C -->|no discrepancy| P[Proposal<br/>code]
+    C -->|discrepancies| D[Investigator agent<br/>LLM with tools]
+    D <-->|read-only tools| M[MCP server<br/>orders, receipts, suppliers]
+    D <-->|search_documents| R[(Hybrid RAG<br/>contracts)]
+    D --> E{Evidence checks out?<br/>code}
+    E -->|no, one retry| D
+    E -->|yes| P
+    E -->|still no| N
+    P --> H[[Pause: a human decides]]
+    N --> H
+    H --> F[Action: simulated payment,<br/>hold or email draft]
+```
+
+## Stack
+
+Python 3.13, LangGraph, LangChain, Model Context Protocol (MCP), PostgreSQL with pgvector,
+FastAPI, Docker. The model is **Qwen3.5 4B** served by **Ollama** on a consumer 8 GB GPU:
+no paid API, and documents never leave the machine.
+
+## Roadmap
+
+- [x] M0. Project skeleton, local model, database
+- [ ] M1. Synthetic data and invoice PDF generator
+- [ ] M2. PDF extraction with hidden-text detection and validation
+- [ ] M3. Three-way match and rule-based decision
+- [ ] M4. Read-only MCP server
+- [ ] M5. Hybrid RAG over supplier contracts
+- [ ] M6. Investigator agent with evidence verification
+- [ ] M7. LangGraph workflow with human-in-the-loop approval
+- [ ] M8. Evals against rules-only and single-prompt baselines
+- [ ] M9. API, review page, CI
+- [ ] M10. Documentation and threat model (OWASP Top 10 for Agentic Applications)
+
+## Run it locally
+
+Requirements: [uv](https://docs.astral.sh/uv/), Docker, and [Ollama](https://ollama.com)
+with `qwen3.5:4b` pulled.
+
+```powershell
+copy .env.example .env      # then set your own password in .env
+docker compose up -d
+uv sync
+uv run pytest
+```
