@@ -6,7 +6,7 @@ Settings measured on an RTX 2070 (8 GB) with qwen3.5:4b:
 - The agent reasons before each step; it chose the right reason more often that way.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from langchain_ollama import ChatOllama
 
@@ -15,7 +15,8 @@ from invoice_agent.config import get_settings
 Role = Literal["extract", "agent"]
 
 
-def chat_model(role: Role, *, check_model: bool = True) -> ChatOllama:
+def chat_model(role: Role, *, check_model: bool = True, **overrides: Any) -> ChatOllama:
+    """Overrides are for tests, which replace the network but keep these exact settings."""
     settings = get_settings()
     if role == "extract":
         return ChatOllama(
@@ -27,6 +28,7 @@ def chat_model(role: Role, *, check_model: bool = True) -> ChatOllama:
             reasoning=False,
             keep_alive="10m",
             validate_model_on_init=check_model,
+            **overrides,
         )
     return ChatOllama(
         model=settings.agent_model,
@@ -37,4 +39,5 @@ def chat_model(role: Role, *, check_model: bool = True) -> ChatOllama:
         reasoning=True,
         keep_alive="10m",
         validate_model_on_init=check_model,
+        **overrides,
     )
