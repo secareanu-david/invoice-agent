@@ -53,7 +53,7 @@ no paid API, and documents never leave the machine.
 - [x] M0. Project skeleton, local model, database
 - [x] M1. Synthetic data and invoice PDF generator
 - [x] M2. PDF extraction with hidden-text detection and validation
-- [ ] M3. Three-way match and rule-based decision
+- [x] M3. Three-way match and rule-based decision
 - [ ] M4. Read-only MCP server
 - [ ] M5. Hybrid RAG over supplier contracts
 - [ ] M6. Investigator agent with evidence verification
@@ -74,4 +74,5 @@ uv sync
 uv run invoice-agent reset-data   # fills the database, writes PDFs to data/generated
 uv run pytest
 uv run invoice-agent extract data/generated/S01.pdf   # needs Ollama running
+uv run invoice-agent check data/generated/S02.pdf     # full check, without the agent
 ```

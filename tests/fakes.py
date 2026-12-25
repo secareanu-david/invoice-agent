@@ -4,7 +4,16 @@ import json
 
 import httpx
 
+from invoice_agent.datagen.document import InvoiceDocument
 from invoice_agent.llm import chat_model
+
+
+def perfect_answer(doc: InvoiceDocument) -> dict:
+    """What the model returns when it reads everything correctly: numbers are strings."""
+    answer = doc.model_dump(mode="json")
+    for line in answer["lines"]:
+        line["quantity"] = str(line["quantity"])
+    return answer
 
 
 class FakeOllama:
