@@ -13,6 +13,9 @@ wheels/
 .env
 .local/
 
+# Recreated by `invoice-agent reset-data`
+data/generated/
+
 # Tool caches
 .pytest_cache/
 .mypy_cache/
