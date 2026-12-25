@@ -51,7 +51,7 @@ no paid API, and documents never leave the machine.
 ## Roadmap
 
 - [x] M0. Project skeleton, local model, database
-- [ ] M1. Synthetic data and invoice PDF generator
+- [x] M1. Synthetic data and invoice PDF generator
 - [ ] M2. PDF extraction with hidden-text detection and validation
 - [ ] M3. Three-way match and rule-based decision
 - [ ] M4. Read-only MCP server
@@ -68,8 +68,9 @@ Requirements: [uv](https://docs.astral.sh/uv/), Docker, and [Ollama](https://oll
 with `qwen3.5:4b` pulled.
 
 ```powershell
-copy .env.example .env      # then set your own password in .env
+copy .env.example .env      # then set your own passwords in .env
 docker compose up -d
 uv sync
+uv run invoice-agent reset-data   # fills the database, writes PDFs to data/generated
 uv run pytest
 ```
