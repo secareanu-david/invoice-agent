@@ -7,7 +7,7 @@ from typing import Annotated, Literal, Self
 import yaml
 from pydantic import AfterValidator, BaseModel, ConfigDict, PositiveInt, model_validator
 
-from invoice_agent.domain.codes import Discrepancy, Proposal
+from invoice_agent.domain.codes import DiscrepancyCode, Proposal
 from invoice_agent.domain.iban import is_valid_iban
 from invoice_agent.domain.money import Money
 
@@ -71,7 +71,7 @@ class InvoiceSpec(Strict):
 
 
 class Expected(Strict):
-    discrepancies: tuple[Discrepancy, ...]
+    discrepancies: tuple[DiscrepancyCode, ...]
     proposal: Proposal
 
 

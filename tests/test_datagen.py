@@ -11,7 +11,7 @@ from invoice_agent.datagen.document import build_document
 from invoice_agent.datagen.generate import write_invoices
 from invoice_agent.datagen.render import TEMPLATES, render_invoice
 from invoice_agent.datagen.scenarios import HiddenText
-from invoice_agent.domain.codes import Discrepancy
+from invoice_agent.domain.codes import DiscrepancyCode
 from invoice_agent.domain.iban import is_valid_iban
 from invoice_agent.domain.money import Money, round_money
 
@@ -60,7 +60,7 @@ def test_unexplained_shortages_have_no_accidental_explanation(dataset) -> None:
     """Scenarios share one database, so another delivery must not cover the gap by accident."""
     for scenario in dataset.scenarios:
         codes = scenario.expected.discrepancies
-        if Discrepancy.QTY_ABOVE_RECEIVED not in codes or scenario.expected.proposal == "PAY":
+        if DiscrepancyCode.QTY_ABOVE_RECEIVED not in codes or scenario.expected.proposal == "PAY":
             continue
         skus = {line.sku for line in scenario.purchase_order.lines}
         for other in dataset.scenarios:

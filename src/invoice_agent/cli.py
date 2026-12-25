@@ -5,6 +5,8 @@ import asyncio
 import sys
 from pathlib import Path
 
+import psycopg
+
 from invoice_agent.config import get_settings
 from invoice_agent.datagen.generate import seed_database, write_invoices
 from invoice_agent.datagen.scenarios import load_dataset
@@ -13,6 +15,8 @@ from invoice_agent.extraction.extract import extract_invoice
 from invoice_agent.extraction.reader import ModelUnavailable
 from invoice_agent.llm import chat_model
 from invoice_agent.loop import selector_loop
+from invoice_agent.matching.match import Limits
+from invoice_agent.workflow.check import check_invoice
 
 
 def main() -> None:
@@ -21,13 +25,16 @@ def main() -> None:
     commands.add_parser("reset-data", help="recreate the local database and the invoice PDFs")
     extract = commands.add_parser("extract", help="read one invoice PDF with the local model")
     extract.add_argument("pdf", type=Path)
+    check = commands.add_parser("check", help="read, match and decide, without an agent")
+    check.add_argument("pdf", type=Path)
     args = parser.parse_args()
     if args.command == "reset-data":
         _reset_data()
-    elif args.command == "extract":
+    else:
+        command = _extract if args.command == "extract" else _check
         try:
-            asyncio.run(_extract(args.pdf), loop_factory=selector_loop)
-        except (ModelUnavailable, FileNotFoundError) as error:
+            asyncio.run(command(args.pdf), loop_factory=selector_loop)
+        except (ModelUnavailable, FileNotFoundError, psycopg.OperationalError) as error:
             sys.exit(f"error: {error}")
 
 
@@ -55,3 +62,16 @@ async def _extract(pdf: Path) -> None:
         text = " ".join(word.text for word in result.hidden_words)
         print(f"hidden text ({', '.join(reasons)}): {text}")
     print(f"tokens: {result.input_tokens} in, {result.output_tokens} out, {result.seconds:.1f} s")
+
+
+async def _check(pdf: Path) -> None:
+    settings = get_settings()
+    limits = Limits(settings.price_tolerance, settings.vat_rate)
+    model = chat_model("extract", check_model=False)
+    async with await psycopg.AsyncConnection.connect(settings.reader_url) as conn:
+        result = await check_invoice(pdf.read_bytes(), model, conn, limits)
+    for d in result.discrepancies:
+        product = f" {d.sku}" if d.sku else ""
+        print(f"{d.code}{product}: expected {d.expected}, got {d.actual}, risk {d.amount_at_risk}")
+    reasons = ", ".join(result.decision.reasons) or "everything matches"
+    print(f"{result.decision.proposal} ({reasons})")

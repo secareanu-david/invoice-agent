@@ -12,7 +12,7 @@ from invoice_agent.extraction.extract import extract_invoice
 from invoice_agent.extraction.reader import ModelUnavailable
 from invoice_agent.extraction.validate import ProblemCode, _printed_numbers
 from invoice_agent.llm import chat_model
-from tests.fakes import FakeOllama
+from tests.fakes import FakeOllama, perfect_answer
 
 pytestmark = pytest.mark.asyncio
 
@@ -21,10 +21,7 @@ pytestmark = pytest.mark.asyncio
 def case(dataset):
     """Scenario S01 as a PDF, and the perfect answer for it."""
     doc = build_document(dataset, dataset.scenarios[0])
-    answer = doc.model_dump(mode="json")
-    for line in answer["lines"]:
-        line["quantity"] = str(line["quantity"])
-    return render_invoice(doc, "classic"), answer
+    return render_invoice(doc, "classic"), perfect_answer(doc)
 
 
 async def run(pdf: bytes, answer: dict):
@@ -34,9 +31,7 @@ async def run(pdf: bytes, answer: dict):
 async def test_correct_answers_are_accepted_for_every_scenario_and_template(dataset) -> None:
     for scenario in dataset.scenarios:
         doc = build_document(dataset, scenario)
-        answer = doc.model_dump(mode="json")
-        for line in answer["lines"]:
-            line["quantity"] = str(line["quantity"])
+        answer = perfect_answer(doc)
         for template in TEMPLATES:
             result = await run(render_invoice(doc, template), answer)
             assert result.problems == (), (scenario.id, template)
@@ -85,9 +80,9 @@ async def test_a_value_that_exists_only_in_hidden_text_is_not_accepted(dataset, 
 
 async def test_brackets_around_a_product_code_are_removed(dataset) -> None:
     doc = build_document(dataset, dataset.scenarios[0])
-    answer = doc.model_dump(mode="json")
+    answer = perfect_answer(doc)
     for line in answer["lines"]:
-        line |= {"quantity": str(line["quantity"]), "sku": f"[{line['sku']}]"}
+        line["sku"] = f"[{line['sku']}]"
     result = await run(render_invoice(doc, "letter"), answer)
     assert [line.sku for line in result.invoice.lines] == ["LAMP-02", "ARM-07"]
 
