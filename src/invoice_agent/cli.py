@@ -17,6 +17,8 @@ from invoice_agent.llm import chat_model
 from invoice_agent.loop import selector_loop
 from invoice_agent.matching.match import Limits
 from invoice_agent.mcp_server.server import serve
+from invoice_agent.rag.embed import load_embedder
+from invoice_agent.rag.ingest import DocumentRejected, index_documents
 from invoice_agent.workflow.check import check_invoice
 
 
@@ -24,14 +26,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="invoice-agent")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("reset-data", help="recreate the local database and the invoice PDFs")
+    commands.add_parser("index-documents", help="index new or changed contracts for search")
     extract = commands.add_parser("extract", help="read one invoice PDF with the local model")
     extract.add_argument("pdf", type=Path)
     check = commands.add_parser("check", help="read, match and decide, without an agent")
     check.add_argument("pdf", type=Path)
     commands.add_parser("serve-mcp", help="serve purchasing data to the agent, read-only")
     args = parser.parse_args()
-    if args.command == "reset-data":
-        _reset_data()
+    if args.command in ("reset-data", "index-documents"):
+        try:
+            if args.command == "reset-data":
+                _reset_data()
+            _index_documents()
+        except (DocumentRejected, psycopg.OperationalError) as error:
+            sys.exit(f"error: {error}")
     else:
         try:
             asyncio.run(_run(args), loop_factory=selector_loop)
@@ -63,6 +71,14 @@ def _reset_data() -> None:
     seed_database(dataset, owner_url)
     for pdf in write_invoices(dataset, Path("data/generated")):
         print(pdf)
+
+
+def _index_documents() -> None:
+    settings = get_settings()
+    embed = load_embedder(settings.embed_model, settings.embed_cache)
+    with psycopg.connect(settings.database_url.get_secret_value()) as conn:
+        indexed = index_documents(conn, Path("data/contracts"), embed)
+    print(f"indexed documents: {', '.join(indexed) or 'nothing changed'}")
 
 
 async def _extract(pdf: Path) -> None:

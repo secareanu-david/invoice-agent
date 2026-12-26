@@ -1,0 +1,18 @@
+# Questions for measuring the contract search, each with the one clause that answers it.
+# Written before the search was measured. Do not change a question because the search fails it.
+
+- {supplier: SUP-2, expected: "SUP-2#4", question: "STOOL-03 price increase"}
+- {supplier: SUP-2, expected: "SUP-2#4", question: "Is the supplier allowed to charge more for the bar stools than we agreed?"}
+- {supplier: SUP-2, expected: "SUP-2#5", question: "CHAIR-01 price higher than the purchase order"}
+- {supplier: SUP-2, expected: "SUP-2#2", question: "invoiced 100 chairs but only 60 arrived"}
+- {supplier: SUP-2, expected: "SUP-2#6", question: "extra cost for crates and wrapping"}
+- {supplier: SUP-1, expected: "SUP-1#4", question: "freight charges"}
+- {supplier: SUP-1, expected: "SUP-1#4", question: "Can they bill us for shipping?"}
+- {supplier: SUP-1, expected: "SUP-1-2025#1", question: "ARM-07 costs more than ordered"}
+- {supplier: SUP-1, expected: "SUP-1#3", question: "supplier sent a new IBAN"}
+- {supplier: SUP-1, expected: "SUP-1#5", question: "penalty when the goods come too late"}
+- {supplier: SUP-3, expected: "SUP-3#2", question: "transport cost added to the invoice"}
+- {supplier: SUP-3, expected: "SUP-3#3", question: "they shipped a different item than the one we ordered"}
+- {supplier: SUP-3, expected: "SUP-3#1", question: "how many days do we have to pay"}
+- {supplier: SUP-3, expected: "policy#5", question: "we already paid this bill last month"}
+- {supplier: SUP-2, expected: "policy#3", question: "missing items may have been booked on another PO"}

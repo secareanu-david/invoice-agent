@@ -48,6 +48,22 @@ CREATE TABLE invoices (
     UNIQUE (supplier_id, normalized_number)
 );
 
+-- Contract clauses and purchasing policy, for search. Filled from data/contracts by rag/ingest.py.
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE doc_chunks (
+    chunk_id        text PRIMARY KEY,           -- SUP-2#4 is the fourth clause of SUP-2.md
+    source          text NOT NULL,
+    title           text NOT NULL,
+    content         text NOT NULL,              -- the exact text, because quotes are checked in it
+    supplier_id     text REFERENCES suppliers,  -- null: our own policy, valid for every supplier
+    valid_from      date NOT NULL,
+    valid_until     date,                       -- null: no end date
+    document_sha256 text NOT NULL,
+    embedding       vector(384) NOT NULL,
+    words           tsvector NOT NULL GENERATED ALWAYS AS (to_tsvector('english', content)) STORED
+);
+
 -- Results: written only after a human decision.
 
 CREATE TABLE payments (

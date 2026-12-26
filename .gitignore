@@ -16,6 +16,9 @@ wheels/
 # Recreated by `invoice-agent reset-data`
 data/generated/
 
+# Embedding model, downloaded on first use
+.cache/
+
 # Tool caches
 .pytest_cache/
 .mypy_cache/

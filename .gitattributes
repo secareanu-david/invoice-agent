@@ -1,0 +1,2 @@
+# The manifest stores hashes of these files, so their bytes must not depend on the computer.
+data/contracts/* text eol=lf
