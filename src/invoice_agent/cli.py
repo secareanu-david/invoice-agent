@@ -16,6 +16,7 @@ from invoice_agent.extraction.reader import ModelUnavailable
 from invoice_agent.llm import chat_model
 from invoice_agent.loop import selector_loop
 from invoice_agent.matching.match import Limits
+from invoice_agent.mcp_server.server import serve
 from invoice_agent.workflow.check import check_invoice
 
 
@@ -27,15 +28,27 @@ def main() -> None:
     extract.add_argument("pdf", type=Path)
     check = commands.add_parser("check", help="read, match and decide, without an agent")
     check.add_argument("pdf", type=Path)
+    commands.add_parser("serve-mcp", help="serve purchasing data to the agent, read-only")
     args = parser.parse_args()
     if args.command == "reset-data":
         _reset_data()
     else:
-        command = _extract if args.command == "extract" else _check
         try:
-            asyncio.run(command(args.pdf), loop_factory=selector_loop)
+            asyncio.run(_run(args), loop_factory=selector_loop)
+        except KeyboardInterrupt:
+            pass
         except (ModelUnavailable, FileNotFoundError, psycopg.OperationalError) as error:
             sys.exit(f"error: {error}")
+
+
+async def _run(args: argparse.Namespace) -> None:
+    if args.command == "extract":
+        await _extract(args.pdf)
+    elif args.command == "check":
+        await _check(args.pdf)
+    else:
+        settings = get_settings()
+        await serve(settings.reader_url, settings.mcp_token.get_secret_value(), settings.mcp_port)
 
 
 def _reset_data() -> None:

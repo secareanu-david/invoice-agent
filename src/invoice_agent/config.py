@@ -4,16 +4,24 @@ from decimal import Decimal
 from functools import lru_cache
 
 from psycopg.conninfo import make_conninfo
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,  # a rejected secret must not be printed
+    )
 
     database_url: SecretStr  # owner: creates tables and data, never used by the agent
     reader_password: SecretStr
     writer_password: SecretStr
+
+    mcp_token: SecretStr = Field(min_length=32)
+    mcp_port: int = 9000
 
     ollama_base_url: str = "http://127.0.0.1:11434"
     extract_model: str = "qwen3.5:4b"
