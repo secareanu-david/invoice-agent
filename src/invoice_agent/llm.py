@@ -15,6 +15,10 @@ from invoice_agent.config import get_settings
 Role = Literal["extract", "agent"]
 
 
+class ModelUnavailable(Exception):
+    """The model server failed. This says nothing about the invoice: fix the server and retry."""
+
+
 def chat_model(role: Role, *, check_model: bool = True, **overrides: Any) -> ChatOllama:
     """Overrides are for tests, which replace the network but keep these exact settings."""
     settings = get_settings()

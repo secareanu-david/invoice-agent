@@ -46,6 +46,39 @@ class FakeOllama:
         return chat_model("extract", check_model=False, async_client_kwargs=kwargs)
 
 
+class FakeAgent:
+    """An agent model that follows a script. Each reply is text or a list of (tool, arguments)."""
+
+    def __init__(self, *replies: str | list[tuple[str, dict]], repeat: bool = False) -> None:
+        self.replies = list(replies)
+        self.repeat = repeat  # give the last reply forever
+        self.requests: list[dict] = []
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(json.loads(request.content))
+        last = self.repeat and len(self.replies) == 1
+        reply = self.replies[0] if last else self.replies.pop(0)
+        message: dict = {"role": "assistant", "content": reply if isinstance(reply, str) else ""}
+        if not isinstance(reply, str):
+            message["tool_calls"] = [
+                {"function": {"name": name, "arguments": arguments}} for name, arguments in reply
+            ]
+        body = {
+            "model": "fake",
+            "created_at": "2026-01-01T00:00:00Z",
+            "message": message,
+            "done": True,
+            "done_reason": "stop",
+            "prompt_eval_count": 100,
+            "eval_count": 10,
+        }
+        return httpx.Response(200, text=json.dumps(body) + "\n")
+
+    def model(self):
+        kwargs = {"transport": httpx.MockTransport(self._handle)}
+        return chat_model("agent", check_model=False, async_client_kwargs=kwargs)
+
+
 def fake_embed(texts: Sequence[str]) -> list[list[float]]:
     """Texts that share words get similar vectors. Enough to test ranking without a model."""
     vectors = []
