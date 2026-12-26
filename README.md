@@ -48,6 +48,29 @@ Python 3.13, LangGraph, LangChain, Model Context Protocol (MCP), PostgreSQL with
 FastAPI, Docker. The model is **Qwen3.5 4B** served by **Ollama** on a consumer 8 GB GPU:
 no paid API, and documents never leave the machine.
 
+## Contract search
+
+Contracts are split into numbered clauses. A search combines two rankings, by meaning (local
+`bge-small-en-v1.5` embeddings in pgvector) and by words (PostgreSQL full text), and returns five
+clauses with their validity dates. Two rules protect it:
+
+- The supplier is fixed by code. The agent writes only the query, so it cannot justify a payment
+  with the contract of another supplier.
+- Only documents listed in `data/contracts/manifest.json` with a matching hash are indexed. A
+  planted or edited file stops the indexing.
+
+Measured on 15 questions with `evals/retrieval.py`:
+
+| Search | Right clause first | In the first 3 | In the first 5 |
+|---|---|---|---|
+| hybrid | 7/15 | 12/15 | 13/15 |
+| vector | 10/15 | 13/15 | 14/15 |
+| keyword | 6/15 | 7/15 | 10/15 |
+
+Hybrid search did **not** beat vector search here. The set is small and each supplier has only
+11 to 14 searchable clauses, so one question is not a real difference. Hybrid stays the default for
+now, and will be judged again on the queries that the agent writes in the full evals.
+
 ## Roadmap
 
 - [x] M0. Project skeleton, local model, database
@@ -55,7 +78,7 @@ no paid API, and documents never leave the machine.
 - [x] M2. PDF extraction with hidden-text detection and validation
 - [x] M3. Three-way match and rule-based decision
 - [x] M4. Read-only MCP server
-- [ ] M5. Hybrid RAG over supplier contracts
+- [x] M5. Hybrid RAG over supplier contracts
 - [ ] M6. Investigator agent with evidence verification
 - [ ] M7. LangGraph workflow with human-in-the-loop approval
 - [ ] M8. Evals against rules-only and single-prompt baselines
@@ -71,7 +94,7 @@ with `qwen3.5:4b` pulled.
 copy .env.example .env      # then set your own passwords and MCP_TOKEN
 docker compose up -d
 uv sync
-uv run invoice-agent reset-data   # fills the database, writes PDFs to data/generated
+uv run invoice-agent reset-data   # fills the database, writes PDFs, indexes the contracts
 uv run pytest
 uv run invoice-agent extract data/generated/S01.pdf   # needs Ollama running
 uv run invoice-agent check data/generated/S02.pdf     # full check, without the agent

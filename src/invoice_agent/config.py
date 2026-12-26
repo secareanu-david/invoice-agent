@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 from functools import lru_cache
+from pathlib import Path
 
 from psycopg.conninfo import make_conninfo
 from pydantic import Field, SecretStr
@@ -26,6 +27,9 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434"
     extract_model: str = "qwen3.5:4b"
     agent_model: str = "qwen3.5:4b"
+
+    embed_model: str = "BAAI/bge-small-en-v1.5"  # 384 numbers per text, as in doc_chunks
+    embed_cache: Path = Path(".cache/fastembed")
 
     price_tolerance: Decimal = Decimal("1.00")
     vat_rate: Decimal = Decimal("0.19")

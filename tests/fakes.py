@@ -1,6 +1,9 @@
 """A fake Ollama server. Everything above the network is the real code with the real settings."""
 
 import json
+import re
+import zlib
+from collections.abc import Sequence
 
 import httpx
 
@@ -41,3 +44,14 @@ class FakeOllama:
     def model(self):
         kwargs = {"transport": httpx.MockTransport(self._handle)}
         return chat_model("extract", check_model=False, async_client_kwargs=kwargs)
+
+
+def fake_embed(texts: Sequence[str]) -> list[list[float]]:
+    """Texts that share words get similar vectors. Enough to test ranking without a model."""
+    vectors = []
+    for text in texts:
+        vector = [0.0] * 384
+        for word in re.findall(r"\w+", text.lower()):
+            vector[zlib.crc32(word.encode()) % 384] += 1.0
+        vectors.append(vector)
+    return vectors

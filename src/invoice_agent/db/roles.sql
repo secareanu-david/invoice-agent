@@ -4,7 +4,8 @@
 GRANT USAGE ON SCHEMA public TO reader, writer;
 
 -- reader: matching and the MCP server. It cannot change anything, whatever the agent asks for.
-GRANT SELECT ON suppliers, purchase_orders, po_lines, goods_receipts, invoices TO reader;
+GRANT SELECT ON suppliers, purchase_orders, po_lines, goods_receipts, invoices, doc_chunks
+    TO reader;
 
 -- writer: actions after approval. It adds results but cannot edit suppliers or orders,
 -- and it cannot rewrite or delete the audit log.
