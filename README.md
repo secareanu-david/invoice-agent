@@ -54,7 +54,7 @@ no paid API, and documents never leave the machine.
 - [x] M1. Synthetic data and invoice PDF generator
 - [x] M2. PDF extraction with hidden-text detection and validation
 - [x] M3. Three-way match and rule-based decision
-- [ ] M4. Read-only MCP server
+- [x] M4. Read-only MCP server
 - [ ] M5. Hybrid RAG over supplier contracts
 - [ ] M6. Investigator agent with evidence verification
 - [ ] M7. LangGraph workflow with human-in-the-loop approval
@@ -68,11 +68,30 @@ Requirements: [uv](https://docs.astral.sh/uv/), Docker, and [Ollama](https://oll
 with `qwen3.5:4b` pulled.
 
 ```powershell
-copy .env.example .env      # then set your own passwords in .env
+copy .env.example .env      # then set your own passwords and MCP_TOKEN
 docker compose up -d
 uv sync
 uv run invoice-agent reset-data   # fills the database, writes PDFs to data/generated
 uv run pytest
 uv run invoice-agent extract data/generated/S01.pdf   # needs Ollama running
 uv run invoice-agent check data/generated/S02.pdf     # full check, without the agent
+uv run invoice-agent serve-mcp    # the agent's read-only tools, on http://127.0.0.1:9000/mcp
 ```
+
+## The agent's access to data
+
+The agent never sees SQL or a database password. It gets five narrow tools from an MCP server:
+
+| Tool | Answers |
+|---|---|
+| `get_purchase_order` | What did we order, and at what price? |
+| `list_receipts` | What arrived for this order? |
+| `list_supplier_receipts` | Did this product arrive under another order? |
+| `get_supplier` | Which IBAN and contact do we have on record? |
+| `search_invoices` | What has this supplier already invoiced? |
+
+The server connects as the database role `reader`, which can only `SELECT`, so a bug or a
+manipulated model still cannot change anything. Every request needs a bearer token, arguments are
+validated, and an unexpected error tells the client only which tool failed.
+
+Limits: one shared token instead of OAuth, and the server listens only on this machine.
