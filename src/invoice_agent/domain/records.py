@@ -10,6 +10,7 @@ class Supplier:
     supplier_id: str
     name: str
     iban: str
+    contact_email: str
 
 
 @dataclass(frozen=True)

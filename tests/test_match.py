@@ -18,7 +18,7 @@ from invoice_agent.matching.match import Limits, match
 LIMITS = Limits(price_tolerance=Decimal("1.00"), vat_rate=Decimal("0.19"))
 RECORDS = Records(
     order=PurchaseOrder("PO-1", "SUP-1", "EUR", (OrderLine("CHAIR", 100, Decimal("50.00")),)),
-    supplier=Supplier("SUP-1", "Nordlicht GmbH", "DE1"),
+    supplier=Supplier("SUP-1", "Nordlicht GmbH", "DE1", "billing@nordlicht.example"),
     receipts=(Receipt("CHAIR", 100),),
 )
 

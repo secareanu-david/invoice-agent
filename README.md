@@ -71,6 +71,29 @@ Hybrid search did **not** beat vector search here. The set is small and each sup
 11 to 14 searchable clauses, so one question is not a real difference. Hybrid stays the default for
 now, and will be judged again on the queries that the agent writes in the full evals.
 
+## The investigator agent
+
+The agent runs only when there is a discrepancy that is not possible fraud. The model chooses which
+tools to call, then names one reason from a closed list for each discrepancy, with evidence. It
+never says pay or hold.
+
+Code then reads the evidence again from the database:
+
+| Reason | What code checks |
+|---|---|
+| `CONTRACT_PRICE_CHANGE` | the exact quote is in this supplier's contract, valid on the invoice date, and contains this product and this price |
+| `CHARGE_ALLOWED_BY_CONTRACT` | the same, for this kind of charge; all lines under one clause stay within its limit |
+| `RECEIVED_ON_OTHER_PO` | the receipts exist, are for this supplier and product, are on another order that was not invoiced yet, and cover the missing quantity |
+| `PARTIAL_DELIVERY`, `UNEXPLAINED` | nothing: the discrepancy stays open and the supplier is asked |
+
+Rejected evidence gives the agent one more chance. After that, or when it reaches the limit of
+steps, the invoice goes to a person.
+
+Known limits: code proves that a quote exists and fits, not that the clause was understood, so the
+reviewer sees the quote. Receipts used to explain one invoice are not reserved, so they could be
+cited again. The small model ignores instructions printed in an invoice line, but often does not
+report them. The full measurements come with the evals (M8).
+
 ## Roadmap
 
 - [x] M0. Project skeleton, local model, database
@@ -79,7 +102,7 @@ now, and will be judged again on the queries that the agent writes in the full e
 - [x] M3. Three-way match and rule-based decision
 - [x] M4. Read-only MCP server
 - [x] M5. Hybrid RAG over supplier contracts
-- [ ] M6. Investigator agent with evidence verification
+- [x] M6. Investigator agent with evidence verification
 - [ ] M7. LangGraph workflow with human-in-the-loop approval
 - [ ] M8. Evals against rules-only and single-prompt baselines
 - [ ] M9. API, review page, CI
@@ -97,8 +120,9 @@ uv sync
 uv run invoice-agent reset-data   # fills the database, writes PDFs, indexes the contracts
 uv run pytest
 uv run invoice-agent extract data/generated/S01.pdf   # needs Ollama running
-uv run invoice-agent check data/generated/S02.pdf     # full check, without the agent
-uv run invoice-agent serve-mcp    # the agent's read-only tools, on http://127.0.0.1:9000/mcp
+uv run invoice-agent check --no-agent data/generated/S02.pdf   # rules only
+uv run invoice-agent serve-mcp    # the agent's read-only tools; keep it running
+uv run invoice-agent check data/generated/S03.pdf     # in a second terminal: with the agent
 ```
 
 ## The agent's access to data

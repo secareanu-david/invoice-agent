@@ -30,12 +30,13 @@ async def _supplier(
     """Trust the order first. The printed name is used only when there is no order."""
     if order:
         cursor = await conn.execute(
-            "SELECT supplier_id, name, iban FROM suppliers WHERE supplier_id = %s",
+            "SELECT supplier_id, name, iban, contact_email FROM suppliers WHERE supplier_id = %s",
             (order.supplier_id,),
         )
     else:
         cursor = await conn.execute(
-            "SELECT supplier_id, name, iban FROM suppliers WHERE lower(name) = lower(%s)",
+            "SELECT supplier_id, name, iban, contact_email FROM suppliers"
+            " WHERE lower(name) = lower(%s)",
             (printed_name,),
         )
     row = await cursor.fetchone()

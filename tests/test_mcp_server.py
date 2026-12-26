@@ -12,9 +12,7 @@ from langchain_core.tools import BaseTool
 from psycopg.conninfo import make_conninfo
 from psycopg_pool import AsyncConnectionPool
 
-with pytest.warns(match="langchain.mcp"):  # the namespace is in beta and says so once
-    from langchain.mcp import MCPAdapter
-
+from invoice_agent.agent.connect import MCPAdapter
 from invoice_agent.mcp_server import queries
 from invoice_agent.mcp_server.server import build_server
 
