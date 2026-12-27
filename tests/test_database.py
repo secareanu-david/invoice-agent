@@ -11,7 +11,10 @@ NEW_INVOICE = (
     "INSERT INTO invoices (supplier_id, invoice_number, invoice_date, gross_total)"
     " VALUES ('SUP-3', %s, '2026-12-01', 10) RETURNING invoice_id"
 )
-PAY = "INSERT INTO payments (invoice_id, amount, iban, approved_by) VALUES (%s, 10, 'X', 'test')"
+PAY = (
+    "INSERT INTO payments (invoice_id, amount, currency, iban, approved_by)"
+    " VALUES (%s, 10, 'EUR', 'X', 'test')"
+)
 
 
 @pytest.mark.parametrize("table", TABLES)

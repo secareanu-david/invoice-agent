@@ -36,10 +36,15 @@ class Settings(BaseSettings):
 
     @property
     def reader_url(self) -> str:
+        return self._url("reader", self.reader_password)
+
+    @property
+    def writer_url(self) -> str:
+        return self._url("writer", self.writer_password)
+
+    def _url(self, role: str, password: SecretStr) -> str:
         return make_conninfo(
-            self.database_url.get_secret_value(),
-            user="reader",
-            password=self.reader_password.get_secret_value(),
+            self.database_url.get_secret_value(), user=role, password=password.get_secret_value()
         )
 
 

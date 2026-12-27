@@ -3,6 +3,7 @@
 from importlib.resources import files
 
 import psycopg
+from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 
@@ -18,10 +19,13 @@ def reset_database(owner_url: str, *, reader_password: str, writer_password: str
         )
 
     package = files("invoice_agent.db")
-    with psycopg.connect(owner_url) as conn:  # one transaction: all of it or nothing
+    with psycopg.connect(owner_url) as conn:
         conn.execute("DROP SCHEMA public CASCADE")
         conn.execute("CREATE SCHEMA public")
         conn.execute(package.joinpath("schema.sql").read_bytes())
+    with PostgresSaver.from_conn_string(owner_url) as saver:
+        saver.setup()  # the workflow itself has no right to create tables
+    with psycopg.connect(owner_url) as conn:
         _ensure_role(conn, "reader", reader_password)
         _ensure_role(conn, "writer", writer_password)
         conn.execute(package.joinpath("roles.sql").read_bytes())

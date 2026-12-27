@@ -94,6 +94,23 @@ reviewer sees the quote. Receipts used to explain one invoice are not reserved, 
 cited again. The small model ignores instructions printed in an invoice line, but often does not
 report them. The full measurements come with the evals (M8).
 
+## Approval by a person
+
+The process is a LangGraph graph ([diagram](docs/workflow.mmd), exported from the code). Every run
+stops before any action and its state is saved in PostgreSQL, so the answer can come days later and
+in another process.
+
+- The decision carries the SHA-256 hash of the proposal, so it applies only to what was reviewed.
+- Choosing something else than the proposal needs a written reason, which goes to the audit log.
+- A changed bank account or a duplicate can never be paid, whatever the reason.
+- Just before a payment, code compares the invoice with the records again. If anything changed
+  during the wait, the payment is refused.
+- The payment, the audit entry and the result are saved in one transaction, once per run. Resuming
+  twice does not pay twice.
+
+Known limits: the reviewer's name is typed, not authenticated, until the API (M9). The saved state
+holds the whole PDF and is never cleaned up.
+
 ## Roadmap
 
 - [x] M0. Project skeleton, local model, database
@@ -103,7 +120,7 @@ report them. The full measurements come with the evals (M8).
 - [x] M4. Read-only MCP server
 - [x] M5. Hybrid RAG over supplier contracts
 - [x] M6. Investigator agent with evidence verification
-- [ ] M7. LangGraph workflow with human-in-the-loop approval
+- [x] M7. LangGraph workflow with human-in-the-loop approval
 - [ ] M8. Evals against rules-only and single-prompt baselines
 - [ ] M9. API, review page, CI
 - [ ] M10. Documentation and threat model (OWASP Top 10 for Agentic Applications)
@@ -123,6 +140,9 @@ uv run invoice-agent extract data/generated/S01.pdf   # needs Ollama running
 uv run invoice-agent check --no-agent data/generated/S02.pdf   # rules only
 uv run invoice-agent serve-mcp    # the agent's read-only tools; keep it running
 uv run invoice-agent check data/generated/S03.pdf     # in a second terminal: with the agent
+uv run invoice-agent show RUN_ID       # a waiting run; check prints its id and hash
+uv run invoice-agent decide RUN_ID pay --hash HASH --reviewer ana
+uv run invoice-agent continue RUN_ID   # after a failure, for example Ollama was not running
 ```
 
 ## The agent's access to data
