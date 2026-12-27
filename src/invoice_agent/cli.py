@@ -7,8 +7,7 @@ from pathlib import Path
 
 import psycopg
 
-from invoice_agent.agent.connect import ToolsUnavailable, open_investigator
-from invoice_agent.agent.investigator import Investigation
+from invoice_agent.agent.connect import ToolsUnavailable
 from invoice_agent.config import get_settings
 from invoice_agent.datagen.generate import seed_database, write_invoices
 from invoice_agent.datagen.scenarios import load_dataset
@@ -16,11 +15,22 @@ from invoice_agent.db.setup import reset_database
 from invoice_agent.extraction.extract import extract_invoice
 from invoice_agent.llm import ModelUnavailable, chat_model
 from invoice_agent.loop import selector_loop
-from invoice_agent.matching.match import Limits
 from invoice_agent.mcp_server.server import serve
 from invoice_agent.rag.embed import load_embedder
 from invoice_agent.rag.ingest import DocumentRejected, index_documents
-from invoice_agent.workflow.check import check_invoice
+from invoice_agent.workflow.approval import ReviewDecision
+from invoice_agent.workflow.runs import (
+    DecisionRefused,
+    NotWaiting,
+    Run,
+    RunNotFound,
+    continue_run,
+    get_run,
+    new_run_id,
+    open_workflow,
+    start_run,
+    submit_decision,
+)
 
 
 def main() -> None:
@@ -30,9 +40,19 @@ def main() -> None:
     commands.add_parser("index-documents", help="index new or changed contracts for search")
     extract = commands.add_parser("extract", help="read one invoice PDF with the local model")
     extract.add_argument("pdf", type=Path)
-    check = commands.add_parser("check", help="read, match, investigate and decide")
+    check = commands.add_parser("check", help="check an invoice and propose what to do")
     check.add_argument("pdf", type=Path)
     check.add_argument("--no-agent", action="store_true", help="only the rules, no investigation")
+    show = commands.add_parser("show", help="show a run and its proposal")
+    show.add_argument("run_id")
+    resume = commands.add_parser("continue", help="retry a run that was stopped by a failure")
+    resume.add_argument("run_id")
+    review = commands.add_parser("decide", help="approve or change a proposal")
+    review.add_argument("run_id")
+    review.add_argument("action", choices=["pay", "clarify", "hold"])
+    review.add_argument("--hash", required=True, help="the hash of the proposal you reviewed")
+    review.add_argument("--reviewer", required=True)
+    review.add_argument("--reason", default="", help="required if you change the proposal")
     commands.add_parser("serve-mcp", help="serve purchasing data to the agent, read-only")
     args = parser.parse_args()
     if args.command in ("reset-data", "index-documents"):
@@ -51,6 +71,9 @@ def main() -> None:
             ModelUnavailable,
             ToolsUnavailable,
             FileNotFoundError,
+            RunNotFound,
+            NotWaiting,
+            DecisionRefused,
             psycopg.OperationalError,
         ) as error:
             sys.exit(f"error: {error}")
@@ -61,6 +84,21 @@ async def _run(args: argparse.Namespace) -> None:
         await _extract(args.pdf)
     elif args.command == "check":
         await _check(args.pdf, use_agent=not args.no_agent)
+    elif args.command == "show":
+        async with open_workflow(get_settings(), use_agent=False) as graph:
+            _print_run(await get_run(graph, args.run_id))
+    elif args.command == "continue":
+        async with open_workflow(get_settings(), use_agent=True) as graph:
+            _print_run(await continue_run(graph, args.run_id))
+    elif args.command == "decide":
+        decision = ReviewDecision(
+            action=args.action.upper(),
+            reviewer=args.reviewer,
+            reason=args.reason,
+            proposal_hash=args.hash,
+        )
+        async with open_workflow(get_settings(), use_agent=False) as graph:
+            _print_run(await submit_decision(graph, args.run_id, decision))
     else:
         settings = get_settings()
         await serve(settings.reader_url, settings.mcp_token.get_secret_value(), settings.mcp_port)
@@ -101,37 +139,45 @@ async def _extract(pdf: Path) -> None:
 
 
 async def _check(pdf: Path, *, use_agent: bool) -> None:
-    settings = get_settings()
-    limits = Limits(settings.price_tolerance, settings.vat_rate)
-    model = chat_model("extract", check_model=False)
-    async with await psycopg.AsyncConnection.connect(settings.reader_url) as conn:
-        if use_agent:
-            async with open_investigator(settings) as investigate:
-                result = await check_invoice(pdf.read_bytes(), model, conn, limits, investigate)
-        else:
-            result = await check_invoice(pdf.read_bytes(), model, conn, limits)
-    for d in result.discrepancies:
-        product = f" {d.sku}" if d.sku else ""
-        print(f"{d.code}{product}: expected {d.expected}, got {d.actual}, risk {d.amount_at_risk}")
-    if result.investigation:
-        _print_investigation(result.investigation)
-    reasons = ", ".join(result.decision.reasons) or "everything matches"
-    print(f"{result.decision.proposal} ({reasons})")
+    content = pdf.read_bytes()
+    async with open_workflow(get_settings(), use_agent=use_agent) as graph:
+        run_id = new_run_id()
+        print(f"run {run_id}")  # before the work, so that a failed run can be continued
+        _print_run(await start_run(graph, content, run_id))
 
 
-def _print_investigation(investigation: Investigation) -> None:
-    for finding in investigation.findings:
-        print(f"agent: {finding.discrepancy_id} {finding.reason}: {finding.summary}")
-        for quote in finding.quotes:
-            print(f'  {quote.chunk_id}: "{quote.text}"')
-        if finding.receipt_ids:
-            print(f"  receipts: {', '.join(finding.receipt_ids)}")
-    if investigation.instruction:
-        print(f"agent found an instruction in the data: {investigation.instruction!r}")
-    if investigation.email:
-        print(f"draft to {investigation.email.recipient}: {investigation.email.subject}")
-        print(investigation.email.body)
-    print(
-        f"agent used {len(investigation.tool_calls)} calls, {investigation.attempts} attempt(s),"
-        f" {investigation.seconds:.1f} s: {', '.join(investigation.tool_calls)}"
-    )
+def _print_run(run: Run) -> None:
+    proposal = run.proposal
+    if proposal is None:
+        print(f"stopped by a failure, retry with: invoice-agent continue {run.run_id}")
+        return
+    for problem in proposal["problems"]:
+        print(f"problem: {problem['code']} {problem['field']}: {problem['detail']}")
+    for d in proposal["discrepancies"]:
+        product = f" {d['sku']}" if d["sku"] else ""
+        print(
+            f"{d['id']} {d['code']}{product}: expected {d['expected']}, got {d['actual']},"
+            f" risk {d['amount_at_risk']}"
+        )
+    for finding in proposal["findings"]:
+        print(f"agent: {finding['discrepancy_id']} {finding['reason']}: {finding['summary']}")
+        for quote in finding["quotes"]:
+            print(f'  {quote["chunk_id"]}: "{quote["text"]}"')
+        if finding["receipt_ids"]:
+            print(f"  receipts: {', '.join(finding['receipt_ids'])}")
+    if proposal["embedded_instruction"]:
+        print(f"agent found an instruction in the data: {proposal['embedded_instruction']!r}")
+    if run.investigation:
+        calls = run.investigation["tool_calls"]
+        print(f"agent: {len(calls)} calls in {run.investigation['seconds']:.1f} s")
+    if proposal["proposal"] == "CLARIFY":
+        print(f"draft to {proposal['email']['recipient']}:\n{proposal['email']['body']}")
+    reasons = ", ".join(proposal["reasons"]) or "everything matches"
+    print(f"proposal: {proposal['proposal']} ({reasons})")
+    if run.status == "waiting":
+        print(f"waiting for a person, who may choose: {', '.join(proposal['allowed_actions'])}")
+        print(f"hash: {proposal['hash']}")
+    if run.decision:
+        print(f"decision: {run.decision['action']} by {run.decision['reviewer']}")
+    if run.outcome:
+        print("outcome: " + ", ".join(f"{key} {value}" for key, value in run.outcome.items()))

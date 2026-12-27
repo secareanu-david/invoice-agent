@@ -70,6 +70,7 @@ CREATE TABLE payments (
     payment_id  integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     invoice_id  integer NOT NULL UNIQUE REFERENCES invoices,   -- last barrier against paying twice
     amount      numeric(12, 2) NOT NULL CHECK (amount > 0),
+    currency    char(3) NOT NULL,
     iban        text NOT NULL,
     approved_by text NOT NULL,
     created_at  timestamptz NOT NULL DEFAULT now()
@@ -82,6 +83,13 @@ CREATE TABLE email_drafts (
     subject     text NOT NULL,
     body        text NOT NULL,
     created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- One row for each finished run. A run that is resumed twice finds it and does nothing.
+CREATE TABLE decisions (
+    run_id     text PRIMARY KEY,
+    outcome    jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE audit_log (
